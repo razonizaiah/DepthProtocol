@@ -1,0 +1,64 @@
+
+///////////////////////////////////////////////////////////////////////////////
+//  Project:    DepthProtocol
+//  Script:     MainMenuManager.cs
+//
+//  Author:     Izaiah Razon
+//  Created:    12/02/2026
+//  Updated:    12/02/2026
+//
+//  Description:
+//  Manages main menu navigation and handles transitions into gameplay.
+//
+//  Notes:
+//  - Attach to the MainMenuManager object in the MainMenu scene.
+//  - Menu buttons invoke public methods through UnityEvents.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public class MainMenuManager : MonoBehaviour
+{
+    [Header("Scene Settings")]
+    [SerializeField] private string gameplayScene = "Prototype_01";
+
+    private void Start()
+    {
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    public void NewGame()
+    {
+        if (string.IsNullOrEmpty(gameplayScene))
+        {
+            Debug.LogWarning("Gameplay scene has not been assigned.");
+            return;
+        }
+
+        if (!Application.CanStreamedLevelBeLoaded(gameplayScene))
+        {
+            Debug.LogWarning($"Scene cannot be loaded: {gameplayScene}");
+            return;
+        }
+
+        SceneManager.LoadScene(gameplayScene);
+    }
+
+    public void ContinueGame()
+    {
+        Debug.Log("Save system not implemented yet.");
+    }
+
+    public void OpenSettings()
+    {
+        Debug.Log("Settings menu not implemented yet.");
+    }
+
+    public void QuitGame()
+    {
+        Application.Quit();
+    }
+}
