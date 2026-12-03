@@ -24,6 +24,9 @@ public class MainMenuManager : MonoBehaviour
     [Header("Scene Settings")]
     [SerializeField] private string gameplayScene = "Prototype_01";
 
+    [Header("UI References")]
+    [SerializeField] private SettingsPanelUI settingsPanel;
+
     private void Start()
     {
         Cursor.lockState = CursorLockMode.None;
@@ -54,7 +57,13 @@ public class MainMenuManager : MonoBehaviour
 
     public void OpenSettings()
     {
-        Debug.Log("Settings menu not implemented yet.");
+        if (settingsPanel == null)
+        {
+            Debug.LogWarning("Settings Panel has not been assigned.");
+            return;
+        }
+
+        settingsPanel.Open();
     }
 
     public void QuitGame()
