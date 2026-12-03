@@ -4,7 +4,7 @@
 //
 //  Author:     Izaiah Razon
 //  Created:    04/13/2026
-//  Updated:    12/02/2026
+//  Updated:    12/03/2026
 //
 //  Description:
 //  Handles first-person camera movement, rotation, movement tilt,
@@ -28,7 +28,7 @@ public class MouseLook : MonoBehaviour
     [SerializeField] private Transform orientation;
 
     [Header("Look Settings")]
-    [SerializeField] private float mouseSensitivity = 150f;
+    [SerializeField] private float mouseSensitivity = 1.5f;
     [SerializeField] private float minPitch = -75f;
     [SerializeField] private float maxPitch = 75f;
 
@@ -110,8 +110,8 @@ public class MouseLook : MonoBehaviour
 
         float effectiveSensitivity = mouseSensitivity * sensitivityMultiplier;
 
-        mouseX *= effectiveSensitivity * Time.deltaTime;
-        mouseY *= effectiveSensitivity * Time.deltaTime;
+        mouseX *= effectiveSensitivity;
+        mouseY *= effectiveSensitivity;
 
         if (invertYAxis)
         {

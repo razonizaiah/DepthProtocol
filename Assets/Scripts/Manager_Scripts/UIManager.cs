@@ -4,7 +4,7 @@
 //
 //  Author:     Izaiah Razon
 //  Created:    04/13/2026
-//  Updated:    04/14/2026
+//  Updated:    12/03/2026
 //
 //  Description:
 //  Top-level UI coordinator that reads gameplay state from the
@@ -35,9 +35,14 @@ public class UIManager : MonoBehaviour
 
     private bool isModalUIOpen = false;
 
+    private bool isPaused = false;
+
+    public bool IsModalUIOpen => isModalUIOpen;
+    public bool IsPaused => isPaused;
+
     private void Update()
     {
-        if (interactionController == null || isModalUIOpen)
+        if (interactionController == null || isModalUIOpen || isPaused)
         {
             return;
         }
@@ -125,6 +130,11 @@ public class UIManager : MonoBehaviour
         {
             mouseLook.SetLookEnabled(isEnabled);
         }
+
+        if (interactionController != null)
+        {
+            interactionController.SetInteractionEnabled(isEnabled);
+        }
     }
 
     private void SetGameplayUIVisible(bool isVisible)
@@ -138,5 +148,15 @@ public class UIManager : MonoBehaviour
         {
             reticleUI.gameObject.SetActive(isVisible);
         }
+    }
+
+    public void SetPaused(bool paused)
+    {
+        isPaused = paused;
+
+        bool gameplayEnabled = !isPaused && !isModalUIOpen;
+
+        SetGameplayInputEnabled(gameplayEnabled);
+        SetGameplayUIVisible(gameplayEnabled);
     }
 }

@@ -26,11 +26,32 @@ public class MainMenuManager : MonoBehaviour
 
     [Header("UI References")]
     [SerializeField] private SettingsPanelUI settingsPanel;
+    [SerializeField] private ConfirmationDialogUI confirmationDialog;
 
     private void Start()
     {
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+    }
+
+    private void Update()
+    {
+        if (!Input.GetKeyDown(KeyCode.Escape))
+        {
+            return;
+        }
+
+        if (confirmationDialog != null && confirmationDialog.IsOpen)
+        {
+            confirmationDialog.Cancel();
+            return;
+        }
+
+        if (settingsPanel != null &&
+            settingsPanel.gameObject.activeSelf)
+        {
+            settingsPanel.Close();
+        }
     }
 
     public void NewGame()
@@ -68,6 +89,25 @@ public class MainMenuManager : MonoBehaviour
 
     public void QuitGame()
     {
+        if (confirmationDialog == null)
+        {
+            Debug.LogWarning("Confirmation Dialog has not been assigned.");
+            return;
+        }
+
+        confirmationDialog.OpenDialog(
+            "QUIT GAME?",
+            "Are you sure you want to quit the game?",
+           ConfirmQuitGame
+        );
+    }
+
+    private void ConfirmQuitGame()
+    {
+    #if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+    #else
         Application.Quit();
+    #endif
     }
 }
