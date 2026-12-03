@@ -4,7 +4,7 @@
 //
 //  Author:     Izaiah Razon
 //  Created:    04/13/2026
-//  Updated:    04/13/2026
+//  Updated:    12/03/2026
 //
 //  Description:
 //  Handles player interaction by raycasting from the camera forward direction.
@@ -35,9 +35,15 @@ public class InteractionController : MonoBehaviour
     public InteractableBase CurrentInteractable => currentInteractable;
     private RaycastHit currentHit;
     private InteractableBase lastInteractable;
+    private bool interactionEnabled = true;
 
     private void Update()
     {
+        if (!interactionEnabled)
+        {
+            return;
+        }
+
         DetectInteractable();
         UpdateHighlight();
 
@@ -111,5 +117,17 @@ public class InteractionController : MonoBehaviour
         }
 
         lastInteractable = currentInteractable;
+    }
+
+    public void SetInteractionEnabled(bool isEnabled)
+    {
+        interactionEnabled = isEnabled;
+
+        if (!isEnabled)
+        {
+            currentInteractable = null;
+            currentHit = default;
+            UpdateHighlight();
+        }
     }
 }

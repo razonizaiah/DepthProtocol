@@ -4,7 +4,7 @@
 //
 //  Author:     Izaiah Razon
 //  Created:    04/14/2026
-//  Updated:    04/14/2026
+//  Updated:    12/03/2026
 //
 //  Description:
 //  Displays memory fragment content and waits for player input to close.
@@ -55,7 +55,7 @@ public class MemoryFragmentPanelUI : MonoBehaviour
             return;
         }
 
-        if (Input.GetKeyDown(KeyCode.Return))
+        if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Escape))
         {
             ClosePanel();
         }

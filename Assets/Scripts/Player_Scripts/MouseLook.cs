@@ -1,3 +1,24 @@
+///////////////////////////////////////////////////////////////////////////////
+//  Project:    DepthProtocol
+//  Script:     MouseLook.cs
+//
+//  Author:     Izaiah Razon
+//  Created:    04/13/2026
+//  Updated:    12/03/2026
+//
+//  Description:
+//  Handles first-person camera movement, rotation, movement tilt,
+//  and sprint-based field of view adjustments.
+//
+//  Notes:
+//  - Supports configurable mouse sensitivity and Y-axis inversion.
+//  - Restricts vertical camera rotation using pitch limits.
+//  - Supports temporary look locking during interactions.
+//  - Retrieves control preferences from SettingsManager.
+//  - Uses default controls when SettingsManager is unavailable.
+//
+///////////////////////////////////////////////////////////////////////////////
+
 using UnityEngine;
 
 public class MouseLook : MonoBehaviour
@@ -7,7 +28,7 @@ public class MouseLook : MonoBehaviour
     [SerializeField] private Transform orientation;
 
     [Header("Look Settings")]
-    [SerializeField] private float mouseSensitivity = 150f;
+    [SerializeField] private float mouseSensitivity = 1.5f;
     [SerializeField] private float minPitch = -75f;
     [SerializeField] private float maxPitch = 75f;
 
@@ -78,8 +99,24 @@ public class MouseLook : MonoBehaviour
         if (Mathf.Abs(mouseX) < 0.001f) mouseX = 0f;
         if (Mathf.Abs(mouseY) < 0.001f) mouseY = 0f;
 
-        mouseX *= mouseSensitivity * Time.deltaTime;
-        mouseY *= mouseSensitivity * Time.deltaTime;
+        float sensitivityMultiplier = 1f;
+        bool invertYAxis = false;
+
+        if (SettingsManager.Instance != null)
+        {
+            sensitivityMultiplier = SettingsManager.Instance.MouseSensitivity;
+            invertYAxis = SettingsManager.Instance.InvertYAxis;
+        }
+
+        float effectiveSensitivity = mouseSensitivity * sensitivityMultiplier;
+
+        mouseX *= effectiveSensitivity;
+        mouseY *= effectiveSensitivity;
+
+        if (invertYAxis)
+        {
+            mouseY = -mouseY;
+        }
 
         basePitch -= mouseY;
         basePitch = Mathf.Clamp(basePitch, minPitch, maxPitch);
