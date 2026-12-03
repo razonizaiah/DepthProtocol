@@ -20,6 +20,8 @@
 
 using UnityEngine;
 using UnityEngine.Audio;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 public class SettingsManager : MonoBehaviour
 {
@@ -40,6 +42,18 @@ public class SettingsManager : MonoBehaviour
     [Header("Default Display Settings")]
     [SerializeField] private bool defaultVSync = false;
     [SerializeField] private int defaultFPSLimit = 60;
+
+    [Header("Default Graphics Settings")]
+    [SerializeField, Range(0, 3)] private int defaultQualityPreset = 2;
+
+    public int TextureQuality { get; private set; }
+    public int ShadowQuality { get; private set; }
+    public int AntiAliasing { get; private set; }
+    public int RenderScale { get; private set; }
+
+    private UniversalRenderPipelineAsset runtimePipeline;
+    private RenderPipelineAsset originalQualityPipeline;
+    private int originalMipmapLimit;
 
     public int DisplayMode { get; private set; } = 1;
     public int ResolutionWidth { get; private set; }
@@ -77,6 +91,7 @@ public class SettingsManager : MonoBehaviour
     {
         LoadSettings();
         ApplyDisplaySettings();
+        ApplyGraphicsSettings();
     }
 
     public void LoadSettings()
@@ -103,6 +118,12 @@ public class SettingsManager : MonoBehaviour
             PlayerPrefs.GetInt("VSync", defaultVSync ? 1 : 0) != 0,
             PlayerPrefs.GetInt("FPSLimit", defaultFPSLimit));
 
+        Vector4 defaults = GetGraphicsPreset(defaultQualityPreset);
+        SetGraphicsSettings(PlayerPrefs.GetInt("TextureQuality", (int)defaults.x),
+            PlayerPrefs.GetInt("ShadowQuality", (int)defaults.y),
+            PlayerPrefs.GetInt("AntiAliasing", (int)defaults.z),
+            PlayerPrefs.GetInt("RenderScale", (int)defaults.w));
+
         ApplySettings();
     }
 
@@ -121,6 +142,10 @@ public class SettingsManager : MonoBehaviour
         PlayerPrefs.SetInt("VSync", VSync ? 1 : 0);
         PlayerPrefs.SetInt("FPSLimit", FPSLimit);
 
+        PlayerPrefs.SetInt("TextureQuality", TextureQuality);
+        PlayerPrefs.SetInt("ShadowQuality", ShadowQuality);
+        PlayerPrefs.SetInt("AntiAliasing", AntiAliasing);
+        PlayerPrefs.SetInt("RenderScale", RenderScale);
         PlayerPrefs.Save();
     }
 
@@ -141,6 +166,9 @@ public class SettingsManager : MonoBehaviour
         SetDisplaySettings(1, Screen.currentResolution.width,
             Screen.currentResolution.height, defaultVSync, defaultFPSLimit);
 
+        Vector4 defaults = GetGraphicsPreset(defaultQualityPreset);
+        SetGraphicsSettings((int)defaults.x, (int)defaults.y,
+            (int)defaults.z, (int)defaults.w);
         ApplySettings();
     }
 
@@ -198,6 +226,67 @@ public class SettingsManager : MonoBehaviour
 #endif
         Screen.SetResolution(ResolutionWidth, ResolutionHeight, mode);
 #endif
+    }
+
+    public static Vector4 GetGraphicsPreset(int preset)
+    {
+        switch (preset)
+        {
+            case 0: return new Vector4(0, 0, 0, 70);
+            case 1: return new Vector4(1, 1, 1, 85);
+            case 3: return new Vector4(2, 3, 3, 100);
+            default: return new Vector4(2, 2, 2, 100);
+        }
+    }
+
+    public void SetGraphicsSettings(int textures, int shadows, int aa, int scale)
+    {
+        TextureQuality = Mathf.Clamp(textures, 0, 2);
+        ShadowQuality = Mathf.Clamp(shadows, 0, 3);
+        AntiAliasing = Mathf.Clamp(aa, 0, 3);
+        RenderScale = Mathf.Clamp(scale, 50, 100);
+    }
+
+    public void ApplyGraphicsSettings()
+    {
+        if (runtimePipeline == null)
+        {
+            UniversalRenderPipelineAsset source = GraphicsSettings.currentRenderPipeline
+                as UniversalRenderPipelineAsset;
+            if (source == null)
+            {
+                Debug.LogWarning("An active URP asset is required for graphics settings.");
+                return;
+            }
+
+            originalQualityPipeline = QualitySettings.renderPipeline;
+            originalMipmapLimit = QualitySettings.globalTextureMipmapLimit;
+            runtimePipeline = Instantiate(source);
+            runtimePipeline.name = source.name + " (Runtime)";
+            runtimePipeline.hideFlags = HideFlags.DontSave;
+            QualitySettings.renderPipeline = runtimePipeline;
+        }
+
+        QualitySettings.globalTextureMipmapLimit = 2 - TextureQuality;
+        runtimePipeline.shadowDistance = new float[] { 0f, 20f, 35f, 50f }[ShadowQuality];
+        runtimePipeline.shadowCascadeCount = new int[] { 1, 1, 2, 4 }[ShadowQuality];
+        runtimePipeline.msaaSampleCount = 1 << AntiAliasing;
+        runtimePipeline.renderScale = RenderScale / 100f;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance != this)
+            return;
+
+        if (runtimePipeline != null)
+        {
+            if (QualitySettings.renderPipeline == runtimePipeline)
+                QualitySettings.renderPipeline = originalQualityPipeline;
+            QualitySettings.globalTextureMipmapLimit = originalMipmapLimit;
+            Destroy(runtimePipeline);
+        }
+        Instance = null;
     }
 
     private void ApplyVolume(string parameter, float value)

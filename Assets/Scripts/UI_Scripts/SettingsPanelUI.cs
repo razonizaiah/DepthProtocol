@@ -45,6 +45,13 @@ public class SettingsPanelUI : MonoBehaviour
     [SerializeField] private SettingsToggleUI vSyncToggle;
     [SerializeField] private TMP_Dropdown fpsLimitDropdown;
 
+    [Header("Graphics Settings")]
+    [SerializeField] private TMP_Dropdown qualityPresetDropdown;
+    [SerializeField] private TMP_Dropdown textureQualityDropdown;
+    [SerializeField] private TMP_Dropdown shadowQualityDropdown;
+    [SerializeField] private TMP_Dropdown antiAliasingDropdown;
+    [SerializeField] private Slider renderScaleSlider;
+
     private readonly List<Vector2Int> resolutions = new List<Vector2Int>();
     private readonly int[] fpsLimits = { 30, 60, 120, 144, -1 };
     private SettingsManager settingsManager;
@@ -105,6 +112,13 @@ public class SettingsPanelUI : MonoBehaviour
                 Debug.LogWarning("Display settings references are incomplete.");
             }
 
+            if (HasGraphicsReferences())
+            {
+                settingsManager.SetGraphicsSettings(textureQualityDropdown.value,
+                    shadowQualityDropdown.value, antiAliasingDropdown.value,
+                    Mathf.RoundToInt(renderScaleSlider.value));
+                settingsManager.ApplyGraphicsSettings();
+            }
             settingsManager.SaveSettings();
             RefreshUI();
         }
@@ -185,6 +199,77 @@ public class SettingsPanelUI : MonoBehaviour
             fpsLimitDropdown.interactable = !value;
     }
 
+    private bool HasGraphicsReferences()
+    {
+        return qualityPresetDropdown != null && textureQualityDropdown != null &&
+            shadowQualityDropdown != null && antiAliasingDropdown != null &&
+            renderScaleSlider != null;
+    }
+
+    public void OnQualityPresetChanged(int value)
+    {
+        if (!HasGraphicsReferences() || value < 0 || value > 3)
+            return;
+
+        Vector4 preset = SettingsManager.GetGraphicsPreset(value);
+        SetGraphicsUI((int)preset.x, (int)preset.y, (int)preset.z, (int)preset.w);
+    }
+
+    public void OnGraphicsDropdownChanged(int value)
+    {
+        RefreshPreset();
+    }
+
+    public void OnRenderScaleChanged(float value)
+    {
+        RefreshPreset();
+    }
+
+    private void RefreshPreset()
+    {
+        if (!HasGraphicsReferences())
+            return;
+
+        int match = 4;
+        for (int i = 0; i < 4; i++)
+        {
+            Vector4 preset = SettingsManager.GetGraphicsPreset(i);
+            if (textureQualityDropdown.value == (int)preset.x &&
+                shadowQualityDropdown.value == (int)preset.y &&
+                antiAliasingDropdown.value == (int)preset.z &&
+                Mathf.RoundToInt(renderScaleSlider.value) == (int)preset.w)
+            {
+                match = i;
+                break;
+            }
+        }
+        qualityPresetDropdown.SetValueWithoutNotify(match);
+        qualityPresetDropdown.RefreshShownValue();
+    }
+
+    private void SetGraphicsUI(int textures, int shadows, int aa, int scale)
+    {
+        textureQualityDropdown.SetValueWithoutNotify(textures);
+        shadowQualityDropdown.SetValueWithoutNotify(shadows);
+        antiAliasingDropdown.SetValueWithoutNotify(aa);
+        textureQualityDropdown.RefreshShownValue();
+        shadowQualityDropdown.RefreshShownValue();
+        antiAliasingDropdown.RefreshShownValue();
+        RefreshSlider(renderScaleSlider, scale);
+        RefreshPreset();
+    }
+
+    private void RefreshGraphicsUI()
+    {
+        if (!HasGraphicsReferences())
+        {
+            Debug.LogWarning("Graphics settings references are incomplete.");
+            return;
+        }
+        SetGraphicsUI(settingsManager.TextureQuality, settingsManager.ShadowQuality,
+            settingsManager.AntiAliasing, settingsManager.RenderScale);
+    }
+
     private void RefreshDisplayUI()
     {
         if (displayModeDropdown == null || resolutionDropdown == null ||
@@ -251,6 +336,7 @@ public class SettingsPanelUI : MonoBehaviour
     private void RefreshUI()
     {
         RefreshDisplayUI();
+        RefreshGraphicsUI();
         RefreshSlider(masterVolumeSlider, settingsManager.MasterVolume);
         RefreshSlider(musicVolumeSlider, settingsManager.MusicVolume);
         RefreshSlider(sfxVolumeSlider, settingsManager.SFXVolume);
