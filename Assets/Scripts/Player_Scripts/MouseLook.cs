@@ -167,4 +167,28 @@ public class MouseLook : MonoBehaviour
     {
         lookEnabled = isEnabled;
     }
+
+        public float GetCameraPitch()
+    {
+        return basePitch;
+    }
+
+    public void RestoreCameraPitch(float pitch)
+    {
+        basePitch = Mathf.Clamp(pitch, minPitch, maxPitch);
+
+        // Reset temporary camera effects
+        currentRollTilt = 0f;
+        currentMoveTilt = 0f;
+        lookLockTimer = 0f;
+
+        // Restore camera and movement orientation
+        ApplyCameraRotation();
+        UpdateOrientation();
+
+        if (playerCamera != null)
+        {
+            playerCamera.fieldOfView = normalFOV;
+        }
+    }
 }
