@@ -4,7 +4,7 @@
 //
 //  Author:     Izaiah Razon
 //  Created:    04/14/2026
-//  Updated:    04/14/2026
+//  Updated:    12/03/2026
 //
 //  Description:
 //  Interactable door that requires the player to enter a numeric access code.
@@ -19,7 +19,7 @@
 
 using UnityEngine;
 
-public class CodeDoor : InteractableBase
+public class CodeDoor : InteractableBase, ISaveable
 {
     [Header("Door Settings")]
     [SerializeField] private string correctCode = "4312";
@@ -30,9 +30,18 @@ public class CodeDoor : InteractableBase
     [SerializeField] private UIManager uiManager;
     [SerializeField] private DoorMotionBase doorMotion;
 
-    private void Start()
+    [System.Serializable]
+    private class DoorSaveData
     {
-        ApplyDoorState();
+        public bool isLocked;
+        public bool isOpen;
+    }
+        private void Start()
+    {
+        if (doorMotion != null)
+        {
+            doorMotion.SetOpenImmediate(isOpen);
+        }
     }
 
     protected override void OnInteract()
@@ -123,5 +132,35 @@ public class CodeDoor : InteractableBase
         isLocked = false;
         isOpen = true;
         ApplyDoorState();
+    }
+
+        public string CaptureState()
+    {
+        DoorSaveData data = new DoorSaveData
+        {
+            isLocked = isLocked,
+            isOpen = isOpen
+        };
+
+        return JsonUtility.ToJson(data);
+    }
+
+    public void RestoreState(string state)
+    {
+        DoorSaveData data = JsonUtility.FromJson<DoorSaveData>(state);
+
+        if (data == null)
+        {
+            Debug.LogWarning("CodeDoor: Invalid save data.");
+            return;
+        }
+
+        isLocked = data.isLocked;
+        isOpen = data.isOpen;
+
+        if (doorMotion != null)
+        {
+            doorMotion.SetOpenImmediate(isOpen);
+        }
     }
 }

@@ -125,6 +125,7 @@ GameObject:
   - component: {fileID: 6988632766386354019}
   - component: {fileID: 326888773500031180}
   - component: {fileID: 942108638307058238}
+  - component: {fileID: 9111675876270245469}
   m_Layer: 0
   m_Name: MemoryFragment
   m_TagString: Untagged
@@ -250,3 +251,16 @@ MonoBehaviour:
 
     Pressure lock override code is 4312.'
   uiManager: {fileID: 0}
+--- !u!114 &9111675876270245469
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8593072727941445314}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c49c285341a6479ca64057dcd9262a7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SaveableObject
+  saveID: 

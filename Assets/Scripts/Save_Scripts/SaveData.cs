@@ -11,20 +11,23 @@
 //
 //  Notes:
 //  - Contains scene information and player state.
+//  - Stores persistent world object states.
 //  - Supports versioning for future save format changes.
-//  - Will be expanded to include persistent world state.
 //
 ///////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Generic;
 
 [Serializable]
 public class SaveData
 {
-    public int saveVersion = 1;
+    public int saveVersion = 2;
 
     public string sceneName;
     public string lastSaved;
 
     public PlayerSaveData playerData = new PlayerSaveData();
+
+    public List<ObjectSaveData> worldData = new List<ObjectSaveData>();
 }

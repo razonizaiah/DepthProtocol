@@ -15,11 +15,14 @@
 //  - Stores gameplay data separately from player settings.
 //  - Supports a single local save file.
 //  - Uses player components to capture and restore player state.
+//  - Uses ISaveable to capture and restore world object states.
+//  - Validates persistent object IDs before saving or loading.
 //
 ///////////////////////////////////////////////////////////////////////////////
 
 using System;
 using System.IO;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -28,7 +31,7 @@ public class SaveManager : MonoBehaviour
     public static SaveManager Instance { get; private set; }
 
     private const string SaveFileName = "savegame.json";
-    private const int SaveVersion = 1;
+    private const int SaveVersion = 2;
 
     private string SavePath =>
         Path.Combine(Application.persistentDataPath, SaveFileName);
@@ -68,26 +71,33 @@ public class SaveManager : MonoBehaviour
             return false;
         }
 
-        SaveData data = new SaveData
-        {
-            saveVersion = SaveVersion,
-            sceneName = SceneManager.GetActiveScene().name,
-            lastSaved = DateTime.UtcNow.ToString("o"),
-
-            playerData = new PlayerSaveData
-            {
-                position = player.GetPlayerPosition(),
-                rotation = player.GetPlayerRotation(),
-                cameraPitch = mouseLook.GetCameraPitch()
-            }
-        };
-
         try
         {
+            SaveData data = new SaveData
+            {
+                saveVersion = SaveVersion,
+                sceneName = SceneManager.GetActiveScene().name,
+                lastSaved = DateTime.UtcNow.ToString("o"),
+
+                playerData = new PlayerSaveData
+                {
+                    position = player.GetPlayerPosition(),
+                    rotation = player.GetPlayerRotation(),
+                    cameraPitch = mouseLook.GetCameraPitch()
+                }
+            };
+
+            if (!CaptureWorldState(data))
+            {
+                return false;
+            }
+
             string json = JsonUtility.ToJson(data, true);
             File.WriteAllText(SavePath, json);
 
             Debug.Log($"SaveManager: Game saved to {SavePath}");
+            Debug.Log($"SaveManager: Saved {data.worldData.Count} world objects.");
+
             return true;
         }
         catch (Exception exception)
@@ -112,9 +122,9 @@ public class SaveManager : MonoBehaviour
 
             if (data == null || data.saveVersion != SaveVersion ||
                 string.IsNullOrEmpty(data.sceneName) ||
-                data.playerData == null)
+                data.playerData == null || data.worldData == null)
             {
-                Debug.LogWarning("SaveManager: Invalid save data.");
+                Debug.LogWarning("SaveManager: Invalid or unsupported save data.");
                 return null;
             }
 
@@ -156,13 +166,183 @@ public class SaveManager : MonoBehaviour
             return false;
         }
 
-        player.RestorePlayerTransform(
-            data.playerData.position,
-            data.playerData.rotation);
+        try
+        {
+            if (!RestoreWorldState(data))
+            {
+                return false;
+            }
 
-        mouseLook.RestoreCameraPitch(data.playerData.cameraPitch);
+            player.RestorePlayerTransform(
+                data.playerData.position,
+                data.playerData.rotation);
 
-        Debug.Log("SaveManager: Game loaded successfully.");
+            mouseLook.RestoreCameraPitch(data.playerData.cameraPitch);
+
+            Debug.Log("SaveManager: Game loaded successfully.");
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError($"SaveManager: Load failed. {exception.Message}");
+            return false;
+        }
+    }
+
+    private bool CaptureWorldState(SaveData data)
+    {
+        if (!TryGetSaveableObjects(out Dictionary<string, ISaveable> saveables))
+        {
+            return false;
+        }
+
+        data.worldData.Clear();
+
+        foreach (KeyValuePair<string, ISaveable> entry in saveables)
+        {
+            string state = entry.Value.CaptureState();
+
+            if (string.IsNullOrWhiteSpace(state))
+            {
+                Debug.LogError(
+                    $"SaveManager: Empty state for object {entry.Key}.");
+
+                return false;
+            }
+
+            ObjectSaveData objectData = new ObjectSaveData
+            {
+                saveID = entry.Key,
+                state = state
+            };
+
+            data.worldData.Add(objectData);
+        }
+
+        return true;
+    }
+
+    private bool RestoreWorldState(SaveData data)
+    {
+        if (!TryGetSaveableObjects(out Dictionary<string, ISaveable> saveables))
+        {
+            return false;
+        }
+
+        HashSet<string> restoredIDs = new HashSet<string>();
+
+        // Validate saved object data before restoring any objects
+        foreach (ObjectSaveData objectData in data.worldData)
+        {
+            if (objectData == null ||
+                string.IsNullOrWhiteSpace(objectData.saveID) ||
+                string.IsNullOrWhiteSpace(objectData.state))
+            {
+                Debug.LogError("SaveManager: Invalid world object data.");
+                return false;
+            }
+
+            if (!restoredIDs.Add(objectData.saveID))
+            {
+                Debug.LogError(
+                    $"SaveManager: Duplicate saved ID {objectData.saveID}.");
+
+                return false;
+            }
+
+            if (!saveables.ContainsKey(objectData.saveID))
+            {
+                Debug.LogError(
+                    $"SaveManager: Saved object {objectData.saveID} not found.");
+
+                return false;
+            }
+        }
+
+        if (restoredIDs.Count != saveables.Count)
+        {
+            Debug.LogError("SaveManager: Saved world does not match current scene.");
+            return false;
+        }
+
+        // Restore validated world object states
+        foreach (ObjectSaveData objectData in data.worldData)
+        {
+            saveables[objectData.saveID].RestoreState(objectData.state);
+        }
+
+        Debug.Log($"SaveManager: Restored {data.worldData.Count} world objects.");
+
+        return true;
+    }
+
+    private bool TryGetSaveableObjects(
+        out Dictionary<string, ISaveable> saveables)
+    {
+        saveables = new Dictionary<string, ISaveable>();
+
+        Scene activeScene = SceneManager.GetActiveScene();
+
+        SaveableObject[] objects = FindObjectsByType<SaveableObject>(
+            FindObjectsInactive.Include);
+
+        foreach (SaveableObject saveableObject in objects)
+        {
+            if (saveableObject.gameObject.scene != activeScene)
+            {
+                continue;
+            }
+
+            string saveID = saveableObject.SaveID;
+
+            if (string.IsNullOrWhiteSpace(saveID))
+            {
+                Debug.LogError(
+                    $"SaveManager: Missing Save ID on {saveableObject.name}.");
+
+                return false;
+            }
+
+            if (saveables.ContainsKey(saveID))
+            {
+                Debug.LogError(
+                    $"SaveManager: Duplicate Save ID on {saveableObject.name}: {saveID}");
+
+                return false;
+            }
+
+            ISaveable saveable = null;
+
+            MonoBehaviour[] components =
+                saveableObject.GetComponents<MonoBehaviour>();
+
+            foreach (MonoBehaviour component in components)
+            {
+                if (component is ISaveable candidate)
+                {
+                    if (saveable != null)
+                    {
+                        Debug.LogError(
+                            $"SaveManager: Multiple ISaveable components on {saveableObject.name}.");
+
+                        return false;
+                    }
+
+                    saveable = candidate;
+                }
+            }
+
+            if (saveable == null)
+            {
+                Debug.LogError(
+                    $"SaveManager: No ISaveable component on {saveableObject.name}.");
+
+                return false;
+            }
+
+            saveables.Add(saveID, saveable);
+        }
+
         return true;
     }
 
