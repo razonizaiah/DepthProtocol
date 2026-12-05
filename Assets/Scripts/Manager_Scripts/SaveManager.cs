@@ -4,7 +4,7 @@
 //
 //  Author:     Izaiah Razon
 //  Created:    12/03/2026
-//  Updated:    12/03/2026
+//  Updated:    12/04/2026
 //
 //  Description:
 //  Manages persistent gameplay data and handles saving and loading
@@ -13,7 +13,7 @@
 //  Notes:
 //  - Persists between scene transitions.
 //  - Stores gameplay data separately from player settings.
-//  - Supports a single local save file.
+//  - Supports independent local save slots and sandbox isolation.
 //  - Uses player components to capture and restore player state.
 //  - Uses ISaveable to capture and restore world object states.
 //  - Validates persistent object IDs before saving or loading.
@@ -30,11 +30,51 @@ public class SaveManager : MonoBehaviour
 {
     public static SaveManager Instance { get; private set; }
 
-    private const string SaveFileName = "savegame.json";
+    [Header("Save Settings")]
+    [SerializeField] [Min(1)] private int slotCount = 5;
+    [SerializeField] private int testSlot = 1;
+
+    public int SlotCount => Mathf.Max(1, slotCount);
+
     private const int SaveVersion = 2;
 
-    private string SavePath =>
-        Path.Combine(Application.persistentDataPath, SaveFileName);
+    private string GetSavePath(int slot)
+    {
+        string folder = SceneManager.GetActiveScene().name == "PuzzleSandbox"
+            ? "SandboxSaves" : "Saves";
+
+        return Path.Combine(Application.persistentDataPath, folder,
+            $"slot_{slot:D2}.json");
+    }
+
+    private bool IsValidSlot(int slot)
+    {
+        return slot >= 1 && slot <= SlotCount;
+    }
+
+    public int GetLatestSaveSlot()
+    {
+        int latestSlot = 0;
+        DateTimeOffset latestTime = DateTimeOffset.MinValue;
+
+        for (int slot = 1; slot <= SlotCount; slot++)
+        {
+            if (!HasSave(slot))
+                continue;
+
+            SaveData data = LoadSaveData(slot);
+
+            if (data != null &&
+                DateTimeOffset.TryParse(data.lastSaved, out DateTimeOffset savedTime) &&
+                (latestSlot == 0 || savedTime > latestTime))
+            {
+                latestSlot = slot;
+                latestTime = savedTime;
+            }
+        }
+
+        return latestSlot;
+    }
 
     private void Awake()
     {
@@ -48,13 +88,17 @@ public class SaveManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
     }
 
-    public bool HasSave()
+    public bool HasSave(int slot = 1)
     {
-        return File.Exists(SavePath);
+        return IsValidSlot(slot) && File.Exists(GetSavePath(slot));
     }
 
-    public bool SaveGame()
+    public bool SaveGame(int slot = 1)
     {
+        if (!IsValidSlot(slot))
+            return false;
+
+        string savePath = GetSavePath(slot);
         PlayerController player = FindAnyObjectByType<PlayerController>();
 
         if (player == null)
@@ -93,9 +137,22 @@ public class SaveManager : MonoBehaviour
             }
 
             string json = JsonUtility.ToJson(data, true);
-            File.WriteAllText(SavePath, json);
+            Directory.CreateDirectory(Path.GetDirectoryName(savePath));
 
-            Debug.Log($"SaveManager: Game saved to {SavePath}");
+            // Write to a temporary file before replacing the existing save
+            string temporaryPath = savePath + ".tmp";
+            File.WriteAllText(temporaryPath, json);
+
+            if (File.Exists(savePath))
+            {
+                File.Replace(temporaryPath, savePath, null);
+            }
+            else
+            {
+                File.Move(temporaryPath, savePath);
+            }
+
+            Debug.Log($"SaveManager: Game saved to {savePath}");
             Debug.Log($"SaveManager: Saved {data.worldData.Count} world objects.");
 
             return true;
@@ -107,9 +164,9 @@ public class SaveManager : MonoBehaviour
         }
     }
 
-    public SaveData LoadSaveData()
+    public SaveData LoadSaveData(int slot = 1)
     {
-        if (!HasSave())
+        if (!HasSave(slot))
         {
             Debug.LogWarning("SaveManager: No save file found.");
             return null;
@@ -117,7 +174,7 @@ public class SaveManager : MonoBehaviour
 
         try
         {
-            string json = File.ReadAllText(SavePath);
+            string json = File.ReadAllText(GetSavePath(slot));
             SaveData data = JsonUtility.FromJson<SaveData>(json);
 
             if (data == null || data.saveVersion != SaveVersion ||
@@ -137,9 +194,9 @@ public class SaveManager : MonoBehaviour
         }
     }
 
-    public bool LoadGame()
+    public bool LoadGame(int slot = 1)
     {
-        SaveData data = LoadSaveData();
+        SaveData data = LoadSaveData(slot);
 
         if (data == null)
             return false;
@@ -346,13 +403,16 @@ public class SaveManager : MonoBehaviour
         return true;
     }
 
-    public bool DeleteSave()
+    public bool DeleteSave(int slot = 1)
     {
+        if (!IsValidSlot(slot))
+            return false;
+
         try
         {
-            if (HasSave())
+            if (HasSave(slot))
             {
-                File.Delete(SavePath);
+                File.Delete(GetSavePath(slot));
                 Debug.Log("SaveManager: Save file deleted.");
             }
 
@@ -377,20 +437,20 @@ public class SaveManager : MonoBehaviour
     private void TestSaveGame()
     {
         if (Application.isPlaying)
-            SaveGame();
+            SaveGame(testSlot);
     }
 
     [ContextMenu("Test Load Game")]
     private void TestLoadGame()
     {
         if (Application.isPlaying)
-            LoadGame();
+            LoadGame(testSlot);
     }
 
     [ContextMenu("Test Delete Save")]
     private void TestDeleteSave()
     {
         if (Application.isPlaying)
-            DeleteSave();
+            DeleteSave(testSlot);
     }
 }
