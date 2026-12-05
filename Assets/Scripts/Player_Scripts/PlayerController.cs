@@ -3,8 +3,8 @@
 //  Script:     PlayerController.cs
 //
 //  Author:     Izaiah Razon
-//  Created:    2026-04-13
-//  Updated:    2026-04-13
+//  Created:    4/13/2026
+//  Updated:    12/3/2026
 //
 //  Description:
 //  Handles player movement using a Rigidbody with smooth acceleration
@@ -135,5 +135,34 @@ public class PlayerController : MonoBehaviour
             currentVelocity = Vector3.zero;
             rb.linearVelocity = Vector3.zero;
         }
+    }
+
+        public Vector3 GetPlayerPosition()
+    {
+        return rb.position;
+    }
+
+    public Quaternion GetPlayerRotation()
+    {
+        return rb.rotation;
+    }
+
+    public void RestorePlayerTransform(Vector3 position, Quaternion rotation)
+    {
+        // Reset movement state
+        horizontalInput = 0f;
+        verticalInput = 0f;
+        worldVerticalInput = 0f;
+        isSprinting = false;
+
+        currentVelocity = Vector3.zero;
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+
+        // Restore saved position and rotation
+        rb.position = position;
+        rb.rotation = rotation;
+
+        transform.SetPositionAndRotation(position, rotation);
     }
 }

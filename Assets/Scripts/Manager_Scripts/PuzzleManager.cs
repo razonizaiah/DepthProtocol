@@ -4,7 +4,7 @@
 //
 //  Author:     Izaiah Razon
 //  Created:    04/19/2026
-//  Updated:    04/19/2026
+//  Updated:    12/04/2026
 //
 //  Description:
 //  Manages one puzzle instance in the scene.
@@ -15,6 +15,8 @@
 //  - Attach one PuzzleManager per puzzle instance.
 //  - Solve conditions are editable in the Inspector.
 //  - Uses UnityEvent so puzzle results can be assigned in the Inspector.
+//  - Implements ISaveable to persist puzzle completion state.
+//  - Restores completion state without invoking puzzle events.
 //
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -22,7 +24,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 
-public class PuzzleManager : MonoBehaviour
+public class PuzzleManager : MonoBehaviour, ISaveable
 {
     public enum SolveMode
     {
@@ -48,8 +50,21 @@ public class PuzzleManager : MonoBehaviour
 
     public bool IsSolved => isSolved;
 
+    [System.Serializable]
+    private class PuzzleSaveData
+    {
+        public bool isSolved;
+    }
+
     private void Start()
     {
+        // Saved puzzle state will be restored by SaveManager.
+        if (SaveManager.Instance != null &&
+            SaveManager.Instance.IsLoading)
+        {
+            return;
+        }
+
         EvaluatePuzzle();
     }
 
@@ -150,5 +165,30 @@ public class PuzzleManager : MonoBehaviour
             default:
                 return false;
         }
+    }
+
+    public string CaptureState()
+    {
+        PuzzleSaveData data = new PuzzleSaveData
+        {
+            isSolved = isSolved
+        };
+
+        return JsonUtility.ToJson(data);
+    }
+
+    public void RestoreState(string state)
+    {
+        PuzzleSaveData data =
+            JsonUtility.FromJson<PuzzleSaveData>(state);
+
+        if (data == null)
+        {
+            Debug.LogWarning("PuzzleManager: Invalid save data.");
+            return;
+        }
+
+        // Restore completion state without invoking puzzle events
+        isSolved = data.isSolved;
     }
 }

@@ -4,7 +4,7 @@
 //
 //  Author:     Izaiah Razon
 //  Created:    04/19/2026
-//  Updated:    04/19/2026
+//  Updated:    12/04/2026
 //
 //  Description:
 //  Reusable interactable puzzle switch.
@@ -12,11 +12,16 @@
 //  assigned PuzzleManager, and forwards visual updates to a separate visual
 //  responder script.
 //
+//  Notes:
+//  - Implements ISaveable to persist switch state.
+//  - Restores state without triggering puzzle evaluation.
+//  - Preserves single-use and interaction restrictions.
+//
 ///////////////////////////////////////////////////////////////////////////////
 
 using UnityEngine;
 
-public class PuzzleSwitch : InteractableBase
+public class PuzzleSwitch : InteractableBase, ISaveable
 {
     [Header("Puzzle Switch Settings")]
     [SerializeField] private PuzzleManager puzzleManager;
@@ -32,6 +37,14 @@ public class PuzzleSwitch : InteractableBase
     private bool hasBeenUsed = false;
 
     public bool IsActive => isActive;
+
+    [System.Serializable]
+    private class SwitchSaveData
+    {
+        public bool isActive;
+        public bool hasBeenUsed;
+        public bool canInteract;
+    }
 
     private void Awake()
     {
@@ -78,6 +91,7 @@ public class PuzzleSwitch : InteractableBase
 
         if (singleUse)
         {
+            SetHighlight(false);
             SetCanInteract(false);
         }
 
@@ -116,5 +130,42 @@ public class PuzzleSwitch : InteractableBase
         {
             visualHandler.ApplyHighlight(isHighlighted);
         }
+    }
+
+    public string CaptureState()
+    {
+        SwitchSaveData data = new SwitchSaveData
+        {
+            isActive = isActive,
+            hasBeenUsed = hasBeenUsed,
+            canInteract = CanInteract
+        };
+
+        return JsonUtility.ToJson(data);
+    }
+
+    public void RestoreState(string state)
+    {
+        SwitchSaveData data =
+            JsonUtility.FromJson<SwitchSaveData>(state);
+
+        if (data == null)
+        {
+            Debug.LogWarning("PuzzleSwitch: Invalid save data.");
+            return;
+        }
+
+        // Restore logical state
+        hasBeenUsed = data.hasBeenUsed;
+        SetCanInteract(data.canInteract);
+
+        // Reset temporary highlight state
+        if (visualHandler != null)
+        {
+            visualHandler.ApplyHighlight(false);
+        }
+
+        // Restore switch state without notifying PuzzleManager
+        SetActiveState(data.isActive);
     }
 }

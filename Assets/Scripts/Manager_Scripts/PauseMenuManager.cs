@@ -1,11 +1,10 @@
-
 ///////////////////////////////////////////////////////////////////////////////
 //  Project:    DepthProtocol
 //  Script:     PauseMenuManager.cs
 //
 //  Author:     Izaiah Razon
 //  Created:    12/03/2026
-//  Updated:    12/03/2026
+//  Updated:    12/04/2026
 //
 //  Description:
 //  Manages the in-game pause menu, gameplay suspension,
@@ -15,9 +14,9 @@
 //  - Uses UIManager to control gameplay input and HUD visibility.
 //  - Prevents pausing while an interaction panel is open.
 //  - Requires confirmation before leaving gameplay.
-//  - Restores the time scale before leaving gameplay.
+//  - Supports settings and save slot navigation.
+//  - Allows pause menu navigation while the save panel is open.
 //  - Supports cancellation of confirmation dialogs using Escape.
-//  - Settings integration will be handled separately.
 //
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -32,6 +31,7 @@ public class PauseMenuManager : MonoBehaviour
     [SerializeField] private GameObject pausePanel;
     [SerializeField] private ConfirmationDialogUI confirmationDialog;
     [SerializeField] private SettingsPanelUI settingsPanel;
+    [SerializeField] private SaveSlotPanelUI saveSlotPanel;
 
     [Header("Scene Settings")]
     [SerializeField] private string mainMenuScene = "MainMenu";
@@ -57,6 +57,11 @@ public class PauseMenuManager : MonoBehaviour
         {
             settingsPanel.gameObject.SetActive(false);
         }
+
+        if (saveSlotPanel != null)
+        {
+            saveSlotPanel.gameObject.SetActive(false);
+        }
     }
 
     private void Update()
@@ -66,9 +71,23 @@ public class PauseMenuManager : MonoBehaviour
             return;
         }
 
-        if (confirmationDialog != null && confirmationDialog.IsOpen)
+        if (SaveManager.Instance != null &&
+            SaveManager.Instance.IsLoading)
+        {
+            return;
+        }
+
+        if (confirmationDialog != null &&
+            confirmationDialog.IsOpen)
         {
             confirmationDialog.Cancel();
+            return;
+        }
+
+        if (saveSlotPanel != null &&
+            saveSlotPanel.IsOpen)
+        {
+            saveSlotPanel.Close();
             return;
         }
 
@@ -101,6 +120,12 @@ public class PauseMenuManager : MonoBehaviour
             return;
         }
 
+        if (SaveManager.Instance != null &&
+            SaveManager.Instance.IsLoading)
+        {
+            return;
+        }
+
         if (uiManager.IsModalUIOpen)
         {
             return;
@@ -120,15 +145,12 @@ public class PauseMenuManager : MonoBehaviour
 
     public void ResumeGame()
     {
-        if (!isPaused)
+        if (!isPaused || IsNavigationBlocked())
         {
             return;
         }
 
-        if (confirmationDialog != null && confirmationDialog.IsOpen)
-        {
-            return;
-        }
+        CloseSaveSlotPanel();
 
         isPaused = false;
 
@@ -143,25 +165,71 @@ public class PauseMenuManager : MonoBehaviour
 
     public void OpenSettings()
     {
-        if (!isPaused || settingsPanel == null)
+        if (!isPaused || settingsPanel == null ||
+            IsNavigationBlocked())
         {
             return;
         }
 
-        if (confirmationDialog != null && confirmationDialog.IsOpen)
-        {
-            return;
-        }
+        CloseSaveSlotPanel();
 
         settingsPanel.Open();
     }
 
-    public void ReturnToMainMenu()
+    public void OpenSaveGame()
     {
-        if (!isPaused || confirmationDialog == null)
+        OpenSaveSlotPanel(SaveSlotPanelUI.PanelMode.Save);
+    }
+
+    public void OpenLoadGame()
+    {
+        OpenSaveSlotPanel(SaveSlotPanelUI.PanelMode.Load);
+    }
+
+    private void OpenSaveSlotPanel(
+        SaveSlotPanelUI.PanelMode mode)
+    {
+        if (!isPaused || saveSlotPanel == null ||
+            confirmationDialog == null ||
+            IsNavigationBlocked())
         {
             return;
         }
+
+        saveSlotPanel.Open(mode, confirmationDialog);
+    }
+
+    private void CloseSaveSlotPanel()
+    {
+        if (saveSlotPanel != null &&
+            saveSlotPanel.IsOpen)
+        {
+            saveSlotPanel.Close();
+        }
+    }
+
+    private bool IsNavigationBlocked()
+    {
+        return
+            (SaveManager.Instance != null &&
+             SaveManager.Instance.IsLoading) ||
+
+            (confirmationDialog != null &&
+             confirmationDialog.IsOpen) ||
+
+            (settingsPanel != null &&
+             settingsPanel.gameObject.activeSelf);
+    }
+
+    public void ReturnToMainMenu()
+    {
+        if (!isPaused || confirmationDialog == null ||
+            IsNavigationBlocked())
+        {
+            return;
+        }
+
+        CloseSaveSlotPanel();
 
         confirmationDialog.OpenDialog(
             "RETURN TO MAIN MENU?",
@@ -175,7 +243,9 @@ public class PauseMenuManager : MonoBehaviour
     {
         if (!Application.CanStreamedLevelBeLoaded(mainMenuScene))
         {
-            Debug.LogWarning($"Scene cannot be loaded: {mainMenuScene}");
+            Debug.LogWarning(
+                $"Scene cannot be loaded: {mainMenuScene}");
+
             return;
         }
 
@@ -186,10 +256,13 @@ public class PauseMenuManager : MonoBehaviour
 
     public void QuitGame()
     {
-        if (!isPaused || confirmationDialog == null)
+        if (!isPaused || confirmationDialog == null ||
+            IsNavigationBlocked())
         {
             return;
         }
+
+        CloseSaveSlotPanel();
 
         confirmationDialog.OpenDialog(
             "QUIT GAME?",

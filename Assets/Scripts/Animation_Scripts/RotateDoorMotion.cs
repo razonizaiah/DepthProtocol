@@ -4,7 +4,7 @@
 //
 //  Author:     Izaiah Razon
 //  Created:    04/14/2026
-//  Updated:    04/14/2026
+//  Updated:    12/03/2026
 //
 //  Description:
 //  Door motion behavior that opens and closes a door by smoothly rotating a
@@ -13,6 +13,7 @@
 //  Notes:
 //  - Inherits from DoorMotionBase.
 //  - Can be reused by any hinged or rotating door.
+//  - Supports immediate rotation for initialization and save restoration.
 //  - For hinge-style motion, the assigned doorVisual should have its pivot
 //    positioned at the hinge side, typically using an empty parent object.
 //
@@ -32,13 +33,9 @@ public class RotateDoorMotion : DoorMotionBase
 
     private Quaternion targetRotation;
 
-    private void Start()
+    private void Awake()
     {
-        if (doorVisual != null)
-        {
-            targetRotation = Quaternion.Euler(closedRotation);
-            doorVisual.localRotation = targetRotation;
-        }
+        SetOpenImmediate(false);
     }
 
     private void Update()
@@ -58,5 +55,15 @@ public class RotateDoorMotion : DoorMotionBase
     public override void SetOpen(bool isOpen)
     {
         targetRotation = Quaternion.Euler(isOpen ? openRotation : closedRotation);
+    }
+
+    public override void SetOpenImmediate(bool isOpen)
+    {
+        SetOpen(isOpen);
+
+        if (doorVisual != null)
+        {
+            doorVisual.localRotation = targetRotation;
+        }
     }
 }
