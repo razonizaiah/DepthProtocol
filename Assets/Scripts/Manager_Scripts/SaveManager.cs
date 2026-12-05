@@ -17,11 +17,13 @@
 //  - Uses player components to capture and restore player state.
 //  - Uses ISaveable to capture and restore world object states.
 //  - Validates persistent object IDs before saving or loading.
+//  - Supports loading saved gameplay scenes.
 //
 ///////////////////////////////////////////////////////////////////////////////
 
 using System;
 using System.IO;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -35,6 +37,7 @@ public class SaveManager : MonoBehaviour
     [SerializeField] private int testSlot = 1;
 
     public int SlotCount => Mathf.Max(1, slotCount);
+    public bool IsLoading { get; private set; }
 
     private const int SaveVersion = 2;
 
@@ -95,7 +98,7 @@ public class SaveManager : MonoBehaviour
 
     public bool SaveGame(int slot = 1)
     {
-        if (!IsValidSlot(slot))
+        if (IsLoading || !IsValidSlot(slot))
             return false;
 
         string savePath = GetSavePath(slot);
@@ -196,17 +199,102 @@ public class SaveManager : MonoBehaviour
 
     public bool LoadGame(int slot = 1)
     {
+        if (IsLoading)
+            return false;
+
         SaveData data = LoadSaveData(slot);
 
         if (data == null)
             return false;
 
-        if (SceneManager.GetActiveScene().name != data.sceneName)
+        if (SceneManager.GetActiveScene().name == data.sceneName)
         {
-            Debug.LogWarning("SaveManager: Saved scene is not loaded.");
+            return RestoreGameState(data);
+        }
+
+        return BeginSceneLoad(data);
+    }
+
+    // Reload the saved scene even when it is already active.
+    public bool LoadSavedScene(int slot = 1)
+    {
+        if (IsLoading)
+            return false;
+
+        SaveData data = LoadSaveData(slot);
+        return data != null && BeginSceneLoad(data);
+    }
+
+    private bool BeginSceneLoad(SaveData data)
+    {
+        bool isSandbox = SceneManager.GetActiveScene().name == "PuzzleSandbox";
+
+        if (data.sceneName == "MainMenu" ||
+            (data.sceneName == "PuzzleSandbox") != isSandbox ||
+            !Application.CanStreamedLevelBeLoaded(data.sceneName))
+        {
+            Debug.LogWarning($"SaveManager: Invalid destination scene: {data.sceneName}");
             return false;
         }
 
+        float previousTimeScale = Time.timeScale;
+        IsLoading = true;
+        Time.timeScale = 0f;
+
+        try
+        {
+            AsyncOperation operation = SceneManager.LoadSceneAsync(
+                data.sceneName, LoadSceneMode.Single);
+
+            if (operation == null)
+            {
+                IsLoading = false;
+                Time.timeScale = previousTimeScale;
+                return false;
+            }
+
+            StartCoroutine(RestoreAfterSceneLoad(operation, data));
+            return true;
+        }
+        catch (Exception exception)
+        {
+            IsLoading = false;
+            Time.timeScale = previousTimeScale;
+            Debug.LogError($"SaveManager: Scene load failed. {exception.Message}");
+            return false;
+        }
+    }
+
+    private IEnumerator RestoreAfterSceneLoad(AsyncOperation operation, SaveData data)
+    {
+        yield return operation;
+
+        // Allow Start methods to complete before restoring saved state.
+        yield return null;
+
+        bool restored = RestoreGameState(data);
+
+        IsLoading = false;
+        Time.timeScale = 1f;
+
+        if (!restored)
+        {
+            Debug.LogError("SaveManager: Scene loaded, but restoration failed.");
+
+            if (Application.CanStreamedLevelBeLoaded("MainMenu"))
+            {
+                SceneManager.LoadScene("MainMenu");
+            }
+
+            yield break;
+        }
+
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+    }
+
+    private bool RestoreGameState(SaveData data)
+    {
         PlayerController player = FindAnyObjectByType<PlayerController>();
 
         if (player == null)
@@ -405,7 +493,7 @@ public class SaveManager : MonoBehaviour
 
     public bool DeleteSave(int slot = 1)
     {
-        if (!IsValidSlot(slot))
+        if (IsLoading || !IsValidSlot(slot))
             return false;
 
         try
@@ -445,6 +533,13 @@ public class SaveManager : MonoBehaviour
     {
         if (Application.isPlaying)
             LoadGame(testSlot);
+    }
+
+    [ContextMenu("Test Reload Saved Scene")]
+    private void TestReloadSavedScene()
+    {
+        if (Application.isPlaying)
+            LoadSavedScene(testSlot);
     }
 
     [ContextMenu("Test Delete Save")]

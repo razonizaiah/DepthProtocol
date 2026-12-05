@@ -58,6 +58,13 @@ public class PuzzleManager : MonoBehaviour, ISaveable
 
     private void Start()
     {
+        // Saved puzzle state will be restored by SaveManager.
+        if (SaveManager.Instance != null &&
+            SaveManager.Instance.IsLoading)
+        {
+            return;
+        }
+
         EvaluatePuzzle();
     }
 
